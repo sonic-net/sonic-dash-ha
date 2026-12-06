@@ -9,7 +9,10 @@ pr:
       - docs
       - LICENSE
       - README.md
-trigger: none
+trigger:
+  branches:
+    include:
+    - gh-readonly-queue/master/*
 
 name: $(TeamProject)_$(Build.DefinitionName)_$(SourceBranchName)_$(Date:yyyyMMdd)$(Rev:.r)
 
@@ -22,6 +25,7 @@ variables:
 
 stages:
 - stage: Build
+  condition: and(succeeded(), not(startsWith(variables['Build.SourceBranch'], 'refs/heads/gh-readonly-queue/master/')))
 
   jobs:
   - job:
@@ -119,3 +123,16 @@ stages:
     - publish: $(System.DefaultWorkingDirectory)/
       artifact: sonic-dash-ha
       displayName: 'Archive release binaries'
+
+- stage: MergeQueue
+  dependsOn: []
+  condition: startsWith(variables['Build.SourceBranch'], 'refs/heads/gh-readonly-queue/master/')
+  jobs:
+  - job: MergeQueue
+    displayName: Merge queue acknowledgement
+    pool: server
+    timeoutInMinutes: 5
+    steps:
+    - task: Delay@1
+      inputs:
+        delayForMinutes: '0'
