@@ -545,12 +545,7 @@ impl SwbusMultiplexer {
         let entries: Vec<RouteEntry> = self
             .routes
             .iter()
-            .filter(|entry| {
-                if !matches!(entry.value().first(), Some(s) if s.nh_type() == NextHopType::Remote) {
-                    return false;
-                }
-                true
-            })
+            .filter(|entry| matches!(entry.value().first(), Some(s) if s.nh_type() == NextHopType::Remote))
             .flat_map(|entry| {
                 // flatten the routes with one entry per nexthop
                 debug!("Dumping route {}: {:?}", entry.key(), entry.value());
