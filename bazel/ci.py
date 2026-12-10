@@ -4,10 +4,12 @@ import functools
 import hashlib
 import json
 import os
+import shlex
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from urllib.parse import unquote, urlparse
 from defusedxml import ElementTree as ET
@@ -16,8 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ["//:dash_ha_pkg", "//:dash_ha_pkg.debug_symbols", "//:runtime_packages.json"]
 BUILD = PACKAGES + ["//crates/container:container"]
 DOC_TEST = "//crates/swbus-actor:doc_test"
-TESTS = ["//crates/...", "//bazel:installed_package_test", "@dash_ha_swss_rust//tools/bazel/rust:testing_interface_test",
-         "@dash_ha_swss_rust//crates/swss-common:swss_common_async_test"]
+TESTS = ["//crates/...", "//bazel:installed_package_test"]
 
 
 def profile_acceptance(profile, registry_head):
@@ -62,6 +63,21 @@ def profile_acceptance(profile, registry_head):
         return subprocess.check_output(argv, cwd=ROOT, env=env, text=True)
 
     run("run", "//bazel/buildifier:check")
+    # Cargo.lock: its Common rev is the Common module's commit, it agrees with
+    # Cargo.toml, and every Rust program links crates from this hub only.
+    run("run", "@sonic_swss_common//tools/bazel/rust_graph:common_rev", "--", ".", log_name="common-rev.log")
+    run("run", "@sonic_build_infra//rust:cargo", "--", "metadata", "--locked", "--format-version=1",
+        "--manifest-path", str(ROOT / "Cargo.toml"), log_name="cargo-metadata.log")
+    programs = run("query", 'kind("rust_(binary|test) rule", //crates/...)', "--output=label").split()
+    # one_graph runs plain `bazel`; the shim adds -Xmx3g so it reuses this server
+    # (a server restart failed its first cquery in CI with rc 36).
+    one_graph = Path(run("info", "output_base").strip()) / "external/sonic-swss-common+/tools/bazel/rust_graph/one_graph.py"
+    shim = Path(tempfile.mkdtemp()) / "bazel"
+    shim.write_text('#!/bin/sh\nexec %s "$@"\n' % shlex.join([shutil.which(bazel[0]), *bazel[1:]]))
+    shim.chmod(0o755)
+    subprocess.run([sys.executable, "-B", str(one_graph), "--hub", "dash_ha_crates",
+                    *("--bazel-arg=" + flag for flag in flags), *programs],
+                   cwd=ROOT, env={**env, "PATH": f"{shim.parent}:{env['PATH']}"}, check=True)
     workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]
     members = set(workspace["members"])
     definitions = run("query", 'kind("rust_(library|binary|proc_macro) rule", //crates/...)', "--output=label").splitlines()
@@ -75,25 +91,18 @@ def profile_acceptance(profile, registry_head):
     (output / "source-contract.json").write_text(json.dumps({"cargo_crates": sorted(members),
         "bazel_targets": definitions, "native_install": sorted(native_install)}, indent=2) + "\n")
 
-    def normalized(label):
-        repo, _, target = label.partition("//")
-        if repo.startswith("@") and repo.endswith("+dash_ha_swss_rust"):
-            return "@dash_ha_swss_rust//" + target
-        return label
     selection = "tests(set(" + " ".join(TESTS) + "))"
-    expected_tests = {normalized(label) for label in run("query",
-        selection + ' except attr("tags", "manual", ' + selection + ')', "--output=label").splitlines()}
-    common_tests = {normalized(label) for label in TESTS if label.startswith("@")}
-    assert {label for label in expected_tests if label.startswith("@") } == common_tests
+    expected_tests = set(run("query",
+        selection + ' except attr("tags", "manual", ' + selection + ')', "--output=label").splitlines())
     assert DOC_TEST in expected_tests
     original_crate_tests = sorted(label for label in expected_tests if label.startswith("//crates/") and label != DOC_TEST)
-    assert expected_tests - common_tests - {label for label in expected_tests if label.startswith("//crates/")} == {"//bazel:installed_package_test"}
+    assert expected_tests - {label for label in expected_tests if label.startswith("//crates/")} == {"//bazel:installed_package_test"}
 
     # Retain the complete configured closure. Omitting commandline serialization
     # bounds JVM memory; the graph still includes every transitive action/output.
     graph = output / "actions.json"
     run("aquery", "--include_commandline=false", "--output=jsonproto",
-        "deps(" + " union ".join(BUILD + TESTS + ["//bazel:common_test_runner"]) + ")", capture=graph)
+        "deps(" + " union ".join(BUILD + TESTS) + ")", capture=graph)
     data = json.loads(graph.read_text())
     fragments = {x["id"]: x for x in data["pathFragments"]}
     @functools.lru_cache(None)
@@ -133,9 +142,8 @@ def profile_acceptance(profile, registry_head):
         "source_inputs": input_hashes, "module_lock_sha256": hashlib.sha256((output / "MODULE.bazel.lock").read_bytes()).hexdigest(),
         "outputs": retained, "status": "built; test acceptance pending"}, indent=2) + "\n")
     groups = [
-        ("ha", sorted(expected_tests - common_tests - {DOC_TEST}), []),
+        ("ha", sorted(expected_tests - {DOC_TEST}), []),
         ("docs", [DOC_TEST], []),
-        ("common", sorted(common_tests), ["--run_under=//bazel:common_test_runner"]),
     ]
     statuses = []
     event_files = []
@@ -171,7 +179,7 @@ def profile_acceptance(profile, registry_head):
         identity, result = event["id"]["testResult"], event["testResult"]
         if result["status"] != "PASSED":
             failures.append({"identity": identity, "status": result["status"]})
-        label = normalized(identity["label"])
+        label = identity["label"]
         assert label in expected_tests, identity
         key = json.dumps(identity, sort_keys=True)
         assert key not in identities, identity
