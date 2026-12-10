@@ -105,7 +105,10 @@ pub fn init(program_name: &'static str, link_swsscommon_logger: bool, file_log: 
         let handler = LoggerConfigHandler { level_reload_handle };
         // connect to swsscommon logger
         let result = link_to_swsscommon_logger(program_name, handler);
-        if result.is_ok() {
+        if let Err(e) = result {
+            eprintln!("Unable to link to swsscommon logger: {e}");
+            // fall back to EnvFilter
+        } else {
             println!("Link to swsscommon logger successfully.");
             let file_subscriber = file_subscriber
                 .with_line_number(true)
@@ -121,9 +124,6 @@ pub fn init(program_name: &'static str, link_swsscommon_logger: bool, file_log: 
 
             tracing_subscriber::registry().with(layers).init();
             return Ok(());
-        } else {
-            eprintln!("Unable to link to swsscommon logger: {}", result.unwrap_err());
-            // fall back to EnvFilter
         }
     }
 
@@ -374,6 +374,31 @@ mod test {
     fn log_can_be_initialized() {
         let result = super::init("test", true, None);
         assert!(result.is_ok());
+    }
+
+    #[test]
+    fn recorder_writes_debug_events() -> color_eyre::Result<()> {
+        use tracing_subscriber::prelude::*;
+
+        let path = std::env::temp_dir().join(format!("hamgrd-recorder-test-{}.rec", std::process::id()));
+        std::fs::File::create_new(&path)?;
+        let layer = super::new_independent_file_layer(Some(super::FileLogConfig {
+            log_file_path: path.to_string_lossy().into_owned(),
+            max_file_size_bytes: 4096,
+            max_file_count: 1,
+            targets: vec!["hamgrd-recorder".into()],
+        }))?;
+        tracing::subscriber::with_default(tracing_subscriber::registry().with(layer), || {
+            tracing::debug!(target: "hamgrd-recorder", "received recorder test message");
+        });
+
+        let output = std::fs::read_to_string(&path)?;
+        std::fs::remove_file(path)?;
+        assert!(
+            output.contains("received recorder test message"),
+            "recorder did not write the DEBUG event: {output:?}"
+        );
+        Ok(())
     }
 
     #[test]
