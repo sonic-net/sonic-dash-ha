@@ -17,7 +17,7 @@ bazel_dep(name = "rules_distroless", version = "0.9.4.sonic.26")
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "tar.bzl", version = "0.10.5.sonic.2")
 bazel_dep(name = "protobuf-legacy", version = "3.21.12.sonic.4", repo_name = "protobuf_legacy")
-bazel_dep(name = "sonic-swss-common", version = "0.0.8-2a4ddd070edb719f2e969a880a5cfff711e64e72", repo_name = "sonic_swss_common")
+bazel_dep(name = "sonic-swss-common", version = "0.0.9-3caa533cb5c66366cf63949204dcdb0b1edfcf96", repo_name = "sonic_swss_common")
 bazel_dep(name = "sonic-dash-api", version = "0.0.6-55310bf7437d67411418c974587adcdc1b194d6b", repo_name = "sonic_dash_api")
 bazel_dep(name = "sonic-build-infra", version = "0.0.45-77ef625a4ddafc8cdc15f3cc6aee31eabac8a5de", repo_name = "sonic_build_infra")
 single_version_override(
@@ -74,7 +74,7 @@ crate.annotation(
 )
 use_repo(
     crate,
-    dash_ha_swss_sources = "dash_ha_crates__github.com_sonic-net_sonic-swss-common.git_e67092c3",
+    dash_ha_swss_sources = "dash_ha_crates__github.com_sonic-net_sonic-swss-common.git_3caa533c",
     sonic_rust_deps = "dash_ha_crates",
 )
 
