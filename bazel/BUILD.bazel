@@ -1,5 +1,4 @@
 load("@rules_distroless//distroless:defs.bzl", "flatten")
-load("@rules_python//python:defs.bzl", "py_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -63,19 +62,4 @@ sh_test(
         "@patchelf",
     ],
     tags = ["exclusive"],
-)
-
-# Supply the original Common tests' declared libraries through --run_under;
-# their private target visibility and reusable library interfaces stay intact.
-py_binary(
-    name = "common_test_runner",
-    testonly = True,
-    srcs = ["common_test_runner.py"],
-    data = [
-        ":test_runtime",
-        "@patchelf",
-        "@sonic_swss_common//tools/bazel/runtime:run_with_runtime.py",
-    ],
-    main = "common_test_runner.py",
-    deps = ["@rules_python//python/runfiles"],
 )
