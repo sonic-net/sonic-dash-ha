@@ -65,7 +65,7 @@ color-eyre = "0.6"
 # gRPC
 hyper-util = { version = "0.1", features = ["tokio"] }
 prost = "0.13"
-tonic = "0.12"
+tonic = "0.14"
 
 # Utility
 contracts = "0.6"
