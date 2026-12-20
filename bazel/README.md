@@ -53,9 +53,9 @@ build --disk_cache=/absolute/path/to/bazel/disk-cache
 Bazel resolves the workspace's Rust crates from `Cargo.toml` and `Cargo.lock`.
 This preserves Cargo's tracing features so `hamgrd` can record DEBUG events
 in release builds. Both the SWSS Common Rust library and its test helper use
-the Git revision in that lock. The `sonic-swss-common` Bazel module supplies
-the native library and matching C bindings. When the locked Common revision
-changes, update the Git repository name imported as `dash_ha_swss_sources` in `MODULE.bazel`.
+the Git revision in that lock, as crates of the same graph. The
+`sonic-swss-common` Bazel module supplies the native library and matching C
+bindings, so its commit must be the locked revision (CI checks this).
 
 Both original `build.rs` generators remain intact. The SWBus generator uses
 its existing Tonic protocol. The HA API generator consumes the API owner's
@@ -89,8 +89,7 @@ compares the two inventories. Add integration test targets and fixture labels
 beside their source, preserving each original test entry point. An installed
 program change must update `debian/install`, the root TAR target and installed
 acceptance together. CI checks the source inventory and retains every test
-configuration through Bazel's build events. Common's sync interface and async
-unit tests run through `//bazel:common_test_runner`. The bridge's Cargo and
+configuration through Bazel's build events. The bridge's Cargo and
 Bazel tests also check shared Rust and Serde types and an async round trip to
 a private Redis instance using the locked Common revision. CI retains built
 packages before running tests, so a failing test still uploads its exact source
